@@ -219,7 +219,7 @@ class SougouDictSpider:
 
     def _download_page(self, page_url: str, category_path: Path) -> None:
         response = self._download_html(page_url)
-        for dict_td in BeautifulSoup(response.text, "html.parser").select(
+        for dict_td in BeautifulSoup(response.text, "lxml").select(
             "div.dict_detail_block"
         ):
             dict_td_title = check_type(dict_td.select_one("div.detail_title a"), Tag)
@@ -253,12 +253,10 @@ class SougouDictSpider:
             self._download_category_167()
             return
         category_url = f"https://pinyin.sogou.com/dict/cate/index/{category}"
-        soup = BeautifulSoup(self._download_html(category_url).text, "html.parser")
+        soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
             category_path = self._save_path / (
-                check_type(soup.select_one("title"), Tag)
-                .get_text(strip=True)
-                .partition("_")[0]
+                check_type(soup.title, Tag).get_text(strip=True).partition("_")[0]
                 + f"_{category}"
             )
             category_path.mkdir(exist_ok=True)
@@ -277,21 +275,21 @@ class SougouDictSpider:
     def _download_category_167(self) -> None:
         soup = BeautifulSoup(
             self._download_html("https://pinyin.sogou.com/dict/cate/index/180").text,
-            "html.parser",
+            "lxml",
         )
         (self._save_path / "城市信息大全_167").mkdir(exist_ok=True)
         for category_td in soup.select("div.citylistcate"):
             self._submit(
                 self._download_category,
-                check_type(
-                    check_type(category_td.select_one("a"), Tag).get("href"), str
-                ).rpartition("/")[-1],
+                check_type(check_type(category_td.a, Tag).get("href"), str).rpartition(
+                    "/"
+                )[-1],
                 sub_of_category_167=True,
             )
 
     def _download_category_0(self) -> None:
         response = self._download_html("https://pinyin.sogou.com/dict/detail/index/4")
-        soup = BeautifulSoup(response.text, "html.parser")
+        soup = BeautifulSoup(response.text, "lxml")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)
         self._submit(
@@ -327,14 +325,12 @@ class SougouDictSpider:
             itertools.chain(
                 "0",
                 (
-                    check_type(
-                        check_type(category.select_one("a"), Tag).get("href"), str
-                    )
+                    check_type(check_type(category.a, Tag).get("href"), str)
                     .partition("?")[0]
                     .rpartition("/")[-1]
                     for category in BeautifulSoup(
                         self._download_html("https://pinyin.sogou.com/dict/").text,
-                        "html.parser",
+                        "lxml",
                     ).select("div.dict_category_list_title")
                 ),
             )
