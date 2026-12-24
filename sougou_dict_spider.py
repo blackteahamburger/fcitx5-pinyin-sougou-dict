@@ -26,14 +26,18 @@ class DownloadError(RuntimeError):
     """Exception raised if any exceptions occurred during the download process."""
 
 
+class EmptyResponseError(requests.RequestException):
+    """Raised when a downloaded page or dictionary has an empty response body."""
+
+
 class SougouDictSpider:
     """A spider for downloading Sougou dictionaries."""
 
     DEFAULT_SAVE_PATH = Path("sougou_dict")
     DEFAULT_EXCLUDE_LIST = frozenset(("2775", "15946", "176476"))
-    DEFAULT_MAX_RETRIES = 20
-    DEFAULT_TIMEOUT = 60.0
-    DEFAULT_CONCURRENT_DOWNLOADS = (os.process_cpu_count() or 1) + 4
+    DEFAULT_MAX_RETRIES = 6
+    DEFAULT_TIMEOUT = (10.0, 60.0)
+    DEFAULT_CONCURRENT_DOWNLOADS = min(20, (os.process_cpu_count() or 1) + 4)
     DEFAULT_FORCE = False
 
     class _ThreadPoolExecutor(Executor):
@@ -103,7 +107,7 @@ class SougouDictSpider:
         exclude_list: Iterable[str] | None = None,
         concurrent_downloads: int | None = None,
         max_retries: int | None = None,
-        timeout: float | None = None,
+        timeout: float | tuple[float, float] | None = None,
         *,
         force: bool = DEFAULT_FORCE,
     ) -> None:
@@ -116,7 +120,8 @@ class SougouDictSpider:
             exclude_list: Iterable of dictionary indices to exclude.
             concurrent_downloads: Number of parallel downloads.
             max_retries: Maximum number of retries for HTTP requests.
-            timeout: Timeout for HTTP requests in seconds.
+            timeout: Timeout in seconds for both connection and read operations,
+                or a (connect, read) pair of timeouts.
             force: If True, force re-download of existing files.
         """
         self._categories = frozenset(categories) if categories is not None else None
@@ -165,7 +170,7 @@ class SougouDictSpider:
 
         @tenacity.retry(
             stop=tenacity.stop_after_attempt(self._max_retries + 1),
-            wait=tenacity.wait_exponential(multiplier=1, max=60),
+            wait=tenacity.wait_exponential_jitter(max=60, jitter=1),
             retry=tenacity.retry_if_exception_type(requests.RequestException),
             before_sleep=tenacity.before_sleep_log(log, logging.WARNING),
         )
@@ -174,7 +179,7 @@ class SougouDictSpider:
             response.raise_for_status()
             if not response.content:
                 msg = f"Empty content for {url}"
-                raise requests.RequestException(msg)
+                raise EmptyResponseError(msg, response=response)
             return response
 
         try:

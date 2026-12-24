@@ -59,9 +59,13 @@ if __name__ == "__main__":
     parser.add_argument(
         "--timeout",
         "-t",
+        nargs="+",
         type=float,
-        help=f"Set timeout in seconds.\nDefault: {SougouDictSpider.DEFAULT_TIMEOUT}",
-        metavar="SEC",
+        help="Set connect and read timeouts in seconds.\n"
+        "Use one value for both or two values in that order.\n"
+        f"Default: {SougouDictSpider.DEFAULT_TIMEOUT[0]:g}s connect, "
+        f"{SougouDictSpider.DEFAULT_TIMEOUT[1]:g}s read",
+        metavar=("CONNECT", "READ"),
     )
     parser.add_argument(
         "--force",
@@ -87,6 +91,13 @@ if __name__ == "__main__":
         "Default: False",
     )
     args = parser.parse_args()
+    if args.timeout is not None:
+        if len(args.timeout) not in {1, 2}:
+            parser.error("-t/--timeout expects one or two values")
+        args.timeout = (
+            args.timeout[0] if len(args.timeout) == 1 else tuple(args.timeout)
+        )
+
     logging.basicConfig(
         format="%(levelname)s:%(message)s",
         level=logging.DEBUG
