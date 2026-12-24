@@ -58,7 +58,7 @@ class SougouDictSpider:
 
         def shutdown(
             self,
-            wait: bool = True,  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+            wait: bool = True,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
             *,
             cancel_futures: bool = False,
         ) -> None:
@@ -89,7 +89,7 @@ class SougouDictSpider:
                     if not future.set_running_or_notify_cancel():
                         continue
                     result = fn(*args, **kwargs)
-                except BaseException as exc:  # ruff: ignore[blind-except]
+                except BaseException as exc:  # ruff: ignore[catch-exception-or-base-exception]
                     future.set_exception(exc)
                 else:
                     future.set_result(result)
@@ -218,9 +218,10 @@ class SougouDictSpider:
         )
 
     def _download_page(self, page_url: str, category_path: Path) -> None:
-        for dict_td in BeautifulSoup(
-            self._download_html(page_url).text, "html.parser"
-        ).select("div.dict_detail_block"):
+        response = self._download_html(page_url)
+        for dict_td in BeautifulSoup(response.text, "html.parser").select(
+            "div.dict_detail_block"
+        ):
             dict_td_title = check_type(dict_td.select_one("div.detail_title a"), Tag)
             dict_td_id = check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
             if dict_td_id not in self._exclude_list:
@@ -231,7 +232,7 @@ class SougouDictSpider:
                     + dict_td_id
                     + ".scel",
                     urljoin(
-                        page_url,
+                        response.url,
                         check_type(
                             check_type(
                                 dict_td.select_one("div.dict_dl_btn a"), Tag
@@ -289,8 +290,8 @@ class SougouDictSpider:
             )
 
     def _download_category_0(self) -> None:
-        index_url = "https://pinyin.sogou.com/dict/detail/index/4"
-        soup = BeautifulSoup(self._download_html(index_url).text, "html.parser")
+        response = self._download_html("https://pinyin.sogou.com/dict/detail/index/4")
+        soup = BeautifulSoup(response.text, "html.parser")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)
         self._submit(
@@ -308,7 +309,7 @@ class SougouDictSpider:
                 + check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
                 + ".scel",
                 urljoin(
-                    index_url,
+                    response.url,
                     check_type(
                         check_type(
                             dict_td.select_one("div.rcmd_dict_dl_btn a"), Tag
