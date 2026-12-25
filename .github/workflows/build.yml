@@ -44,7 +44,7 @@ jobs:
           tar -zcf sougou_dict.tar.gz sougou_dict
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           path: |
             sougou_dict.tar.gz
