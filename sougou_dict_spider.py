@@ -33,6 +33,8 @@ class EmptyResponseError(requests.RequestException):
 class SougouDictSpider:
     """A spider for downloading Sougou dictionaries."""
 
+    ORIGIN = "https://pinyin.sogou.com"
+
     DEFAULT_SAVE_PATH = Path("sougou_dict")
     DEFAULT_EXCLUDE_LIST = frozenset(("2775", "15946", "176476"))
     DEFAULT_MAX_RETRIES = 6
@@ -257,7 +259,7 @@ class SougouDictSpider:
         if category == "167":
             self._download_category_167()
             return
-        category_url = f"https://pinyin.sogou.com/dict/cate/index/{category}"
+        category_url = f"{SougouDictSpider.ORIGIN}/dict/cate/index/{category}"
         soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
             category_path = self._save_path / (
@@ -279,7 +281,7 @@ class SougouDictSpider:
 
     def _download_category_167(self) -> None:
         soup = BeautifulSoup(
-            self._download_html("https://pinyin.sogou.com/dict/cate/index/180").text,
+            self._download_html(f"{SougouDictSpider.ORIGIN}/dict/cate/index/180").text,
             "lxml",
         )
         (self._save_path / "城市信息大全_167").mkdir(exist_ok=True)
@@ -293,14 +295,14 @@ class SougouDictSpider:
             )
 
     def _download_category_0(self) -> None:
-        response = self._download_html("https://pinyin.sogou.com/dict/detail/index/4")
+        response = self._download_html(f"{SougouDictSpider.ORIGIN}/dict/detail/index/4")
         soup = BeautifulSoup(response.text, "lxml")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)
         self._submit(
             self._download,
             "网络流行新词【官方推荐】_4.scel",
-            "https://pinyin.sogou.com/d/dict/download_cell.php?id=4&name=网络流行新词【官方推荐】",
+            f"{SougouDictSpider.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词【官方推荐】",
             category_path,
         )
         for dict_td in soup.select("div.rcmd_dict"):
@@ -334,7 +336,7 @@ class SougouDictSpider:
                     .partition("?")[0]
                     .rpartition("/")[-1]
                     for category in BeautifulSoup(
-                        self._download_html("https://pinyin.sogou.com/dict/").text,
+                        self._download_html(f"{SougouDictSpider.ORIGIN}/dict/").text,
                         "lxml",
                     ).select("div.dict_category_list_title")
                 ),
