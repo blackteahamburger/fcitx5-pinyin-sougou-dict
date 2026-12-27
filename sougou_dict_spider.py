@@ -263,7 +263,7 @@ class SougouDictSpider:
         soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
             category_path = self._save_path / (
-                check_type(soup.title, Tag).get_text().partition("_")[0]
+                check_type(soup.title, Tag).get_text(strip=True).partition("_")[0]
                 + f"_{category}"
             )
             category_path.mkdir(exist_ok=True)
@@ -274,7 +274,7 @@ class SougouDictSpider:
                 int(
                     deque(soup.css.iselect("div#dict_page_list a"), maxlen=2)[
                         -2
-                    ].get_text()
+                    ].get_text(strip=True)
                 )
                 + 1
             )
