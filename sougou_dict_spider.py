@@ -30,6 +30,69 @@ class EmptyResponseError(requests.RequestException):
     """Raised when a downloaded page or dictionary has an empty response body."""
 
 
+class _ThreadPoolExecutor(Executor):
+    DEFAULT_CONCURRENT_DOWNLOADS = min(20, (os.process_cpu_count() or 1) + 4)
+
+    def __init__(self, max_workers: int | None = None) -> None:
+        if max_workers is None:
+            max_workers = self.DEFAULT_CONCURRENT_DOWNLOADS
+        if max_workers <= 0:
+            msg = "max_workers must be greater than 0"
+            raise ValueError(msg)
+        self._max_workers = max_workers
+        self._task_queue: Queue[
+            tuple[
+                Callable[..., object],
+                tuple[object, ...],
+                dict[str, object],
+                Future[Any],
+            ]
+            | None
+        ] = Queue()
+        for _ in range(self._max_workers):
+            Thread(target=self._executor, daemon=True).start()
+
+    def shutdown(
+        self,
+        wait: bool = True,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
+        *,
+        cancel_futures: bool = False,
+    ) -> None:
+        if cancel_futures:
+            raise NotImplementedError
+        if wait:
+            self._task_queue.join()
+        for _ in range(self._max_workers):
+            self._task_queue.put(None)
+            if wait:
+                self._task_queue.join()
+
+    def submit[**P, T](
+        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Future[T]:
+        future: Future[T] = Future()
+        self._task_queue.put((fn, args, kwargs, future))
+        return future
+
+    def _executor(self) -> None:
+        while True:
+            task = self._task_queue.get()
+            if task is None:
+                self._task_queue.task_done()
+                return
+            fn, args, kwargs, future = task
+            try:
+                if not future.set_running_or_notify_cancel():
+                    continue
+                result = fn(*args, **kwargs)
+            except BaseException as exc:  # ruff: ignore[catch-exception-or-base-exception]
+                future.set_exception(exc)
+            else:
+                future.set_result(result)
+            finally:
+                self._task_queue.task_done()
+
+
 class SougouDictSpider:
     """A spider for downloading Sougou dictionaries."""
 
@@ -37,70 +100,10 @@ class SougouDictSpider:
 
     DEFAULT_SAVE_PATH = Path("sougou_dict")
     DEFAULT_EXCLUDE_LIST = frozenset(("2775", "15946", "176476"))
+    DEFAULT_CONCURRENT_DOWNLOADS = _ThreadPoolExecutor.DEFAULT_CONCURRENT_DOWNLOADS
     DEFAULT_MAX_RETRIES = 6
     DEFAULT_TIMEOUT = (10.0, 60.0)
-    DEFAULT_CONCURRENT_DOWNLOADS = min(20, (os.process_cpu_count() or 1) + 4)
     DEFAULT_FORCE = False
-
-    class _ThreadPoolExecutor(Executor):
-        def __init__(self, max_workers: int | None = None) -> None:
-            if max_workers is None:
-                max_workers = SougouDictSpider.DEFAULT_CONCURRENT_DOWNLOADS
-            if max_workers <= 0:
-                msg = "max_workers must be greater than 0"
-                raise ValueError(msg)
-            self._max_workers = max_workers
-            self._task_queue: Queue[
-                tuple[
-                    Callable[..., object],
-                    tuple[object, ...],
-                    dict[str, object],
-                    Future[Any],
-                ]
-                | None
-            ] = Queue()
-            for _ in range(self._max_workers):
-                Thread(target=self._executor, daemon=True).start()
-
-        def shutdown(
-            self,
-            wait: bool = True,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
-            *,
-            cancel_futures: bool = False,
-        ) -> None:
-            if cancel_futures:
-                raise NotImplementedError
-            if wait:
-                self._task_queue.join()
-            for _ in range(self._max_workers):
-                self._task_queue.put(None)
-                if wait:
-                    self._task_queue.join()
-
-        def submit[**P, T](
-            self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
-        ) -> Future[T]:
-            future: Future[T] = Future()
-            self._task_queue.put((fn, args, kwargs, future))
-            return future
-
-        def _executor(self) -> None:
-            while True:
-                task = self._task_queue.get()
-                if task is None:
-                    self._task_queue.task_done()
-                    return
-                fn, args, kwargs, future = task
-                try:
-                    if not future.set_running_or_notify_cancel():
-                        continue
-                    result = fn(*args, **kwargs)
-                except BaseException as exc:  # ruff: ignore[catch-exception-or-base-exception]
-                    future.set_exception(exc)
-                else:
-                    future.set_result(result)
-                finally:
-                    self._task_queue.task_done()
 
     def __init__(
         self,
@@ -127,21 +130,21 @@ class SougouDictSpider:
             force: If True, force re-download of existing files.
         """
         self._categories = frozenset(categories) if categories is not None else None
-        self._save_path = save_path or SougouDictSpider.DEFAULT_SAVE_PATH
+        self._save_path = save_path or self.DEFAULT_SAVE_PATH
         self._exclude_list = (
             frozenset(exclude_list)
             if exclude_list is not None
-            else SougouDictSpider.DEFAULT_EXCLUDE_LIST
+            else self.DEFAULT_EXCLUDE_LIST
         )
         self._max_retries = (
-            SougouDictSpider.DEFAULT_MAX_RETRIES if max_retries is None else max_retries
+            self.DEFAULT_MAX_RETRIES if max_retries is None else max_retries
         )
-        self._timeout = SougouDictSpider.DEFAULT_TIMEOUT if timeout is None else timeout
+        self._timeout = self.DEFAULT_TIMEOUT if timeout is None else timeout
         self._force = force
         self._count = 0
         self._thread_local = threading.local()
         self._sessions: list[requests.Session] = []
-        self._executor = SougouDictSpider._ThreadPoolExecutor(concurrent_downloads)
+        self._executor = _ThreadPoolExecutor(concurrent_downloads)
         self._lock = threading.Lock()
         self._exceptions: list[BaseException] = []
         self._shutdown = False
@@ -234,7 +237,7 @@ class SougouDictSpider:
             if dict_td_id not in self._exclude_list:
                 self._submit(
                     self._download,
-                    SougouDictSpider._sanitize(check_type(dict_td_title.string, str))
+                    self._sanitize(check_type(dict_td_title.string, str))
                     + "_"
                     + dict_td_id
                     + ".scel",
@@ -259,7 +262,7 @@ class SougouDictSpider:
         if category == "167":
             self._download_category_167()
             return
-        category_url = f"{SougouDictSpider.ORIGIN}/dict/cate/index/{category}"
+        category_url = f"{self.ORIGIN}/dict/cate/index/{category}"
         soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
             category_path = self._save_path / (
@@ -281,8 +284,7 @@ class SougouDictSpider:
 
     def _download_category_167(self) -> None:
         soup = BeautifulSoup(
-            self._download_html(f"{SougouDictSpider.ORIGIN}/dict/cate/index/180").text,
-            "lxml",
+            self._download_html(f"{self.ORIGIN}/dict/cate/index/180").text, "lxml"
         )
         (self._save_path / "城市信息大全_167").mkdir(exist_ok=True)
         for category_td in soup.select("div.citylistcate"):
@@ -295,21 +297,21 @@ class SougouDictSpider:
             )
 
     def _download_category_0(self) -> None:
-        response = self._download_html(f"{SougouDictSpider.ORIGIN}/dict/detail/index/4")
+        response = self._download_html(f"{self.ORIGIN}/dict/detail/index/4")
         soup = BeautifulSoup(response.text, "lxml")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)
         self._submit(
             self._download,
             "网络流行新词【官方推荐】_4.scel",
-            f"{SougouDictSpider.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词【官方推荐】",
+            f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词【官方推荐】",
             category_path,
         )
         for dict_td in soup.select("div.rcmd_dict"):
             dict_td_title = check_type(dict_td.select_one("div.rcmd_dict_title a"), Tag)
             self._submit(
                 self._download,
-                SougouDictSpider._sanitize(check_type(dict_td_title.string, str))
+                self._sanitize(check_type(dict_td_title.string, str))
                 + "_"
                 + check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
                 + ".scel",
@@ -336,8 +338,7 @@ class SougouDictSpider:
                     .partition("?")[0]
                     .rpartition("/")[-1]
                     for category in BeautifulSoup(
-                        self._download_html(f"{SougouDictSpider.ORIGIN}/dict/").text,
-                        "lxml",
+                        self._download_html(f"{self.ORIGIN}/dict/").text, "lxml"
                     ).select("div.dict_category_list_title")
                 ),
             )

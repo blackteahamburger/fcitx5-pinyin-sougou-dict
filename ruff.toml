@@ -24,9 +24,8 @@ unsafe-fixes   = true
 		"missing-copyright-notice",
 		"missing-trailing-comma",
 		"multiline-docstring-summary-on-separate-line",
-		"over-indented-docstring-line",
 		"over-indented",
-		"unnecessary-trailing-comma",
+		"over-indented-docstring-line",
 		"subprocess-popen-with-shell-equals-true",
 		"subprocess-without-shell-equals-true",
 		"suspicious-subprocess-import",
@@ -36,6 +35,7 @@ unsafe-fixes   = true
 		"unconventional-docstring-quotes",
 		"under-indented-docstring-line",
 		"unnecessary-escaped-quote",
+		"unnecessary-trailing-comma",
 	]
 	select = ["ALL"]
 	typing-extensions = false
