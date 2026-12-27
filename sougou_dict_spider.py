@@ -156,7 +156,7 @@ class SougouDictSpider:
         max_retries: int | None = None,
         timeout: float | tuple[float, float] | None = None,
         *,
-        force: bool = DEFAULT_FORCE,
+        force: bool | None = None,
     ) -> None:
         """Configure the spider and start its worker threads.
 
@@ -189,7 +189,7 @@ class SougouDictSpider:
             self.DEFAULT_MAX_RETRIES if max_retries is None else max_retries
         )
         self._timeout = self.DEFAULT_TIMEOUT if timeout is None else timeout
-        self._force = force
+        self._force = self.DEFAULT_FORCE if force is None else force
         self._count = 0
         self._thread_local = threading.local()
         self._sessions: list[requests.Session] = []
