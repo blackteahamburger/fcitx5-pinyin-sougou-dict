@@ -4,6 +4,7 @@ import itertools
 import logging
 import os
 import threading
+from collections import deque
 from concurrent.futures import Executor, Future
 from pathlib import Path
 from queue import Queue
@@ -229,7 +230,7 @@ class SougouDictSpider:
 
     def _download_page(self, page_url: str, category_path: Path) -> None:
         response = self._download_html(page_url)
-        for dict_td in BeautifulSoup(response.text, "lxml").select(
+        for dict_td in BeautifulSoup(response.text, "lxml").css.iselect(
             "div.dict_detail_block"
         ):
             dict_td_title = check_type(dict_td.select_one("div.detail_title a"), Tag)
@@ -272,9 +273,9 @@ class SougouDictSpider:
             category_path.mkdir(exist_ok=True)
         else:
             category_path = self._save_path / "城市信息大全_167"
-        pages = soup.select("div#dict_page_list a")
+        pages = soup.css.iselect("div#dict_page_list a")
         try:
-            page_n = int(pages[-2].get_text(strip=True)) + 1
+            page_n = int(deque(pages, maxlen=2)[-2].get_text(strip=True)) + 1
         except IndexError, ValueError:
             page_n = 2
         for page in range(1, page_n):
@@ -287,7 +288,7 @@ class SougouDictSpider:
             self._download_html(f"{self.ORIGIN}/dict/cate/index/180").text, "lxml"
         )
         (self._save_path / "城市信息大全_167").mkdir(exist_ok=True)
-        for category_td in soup.select("div.citylistcate"):
+        for category_td in soup.css.iselect("div.citylistcate"):
             self._submit(
                 self._download_category,
                 check_type(check_type(category_td.a, Tag).get("href"), str).rpartition(
@@ -307,7 +308,7 @@ class SougouDictSpider:
             f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词【官方推荐】",
             category_path,
         )
-        for dict_td in soup.select("div.rcmd_dict"):
+        for dict_td in soup.css.iselect("div.rcmd_dict"):
             dict_td_title = check_type(dict_td.select_one("div.rcmd_dict_title a"), Tag)
             self._submit(
                 self._download,
@@ -339,7 +340,7 @@ class SougouDictSpider:
                     .rpartition("/")[-1]
                     for category in BeautifulSoup(
                         self._download_html(f"{self.ORIGIN}/dict/").text, "lxml"
-                    ).select("div.dict_category_list_title")
+                    ).css.iselect("div.dict_category_list_title")
                 ),
             )
         )
