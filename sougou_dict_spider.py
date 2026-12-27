@@ -10,7 +10,7 @@ from pathlib import Path
 from queue import Queue
 from threading import Thread
 from typing import Any, Self
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 lazy from collections.abc import Callable, Iterable
 lazy from types import TracebackType
 
@@ -21,10 +21,6 @@ from typeguard import check_type
 
 log = logging.getLogger(__name__)
 log.addHandler(logging.NullHandler())
-
-
-class DownloadError(RuntimeError):
-    """Exception raised if any exceptions occurred during the download process."""
 
 
 class EmptyResponseError(requests.RequestException):
@@ -230,29 +226,36 @@ class SougouDictSpider:
 
     def _download_page(self, page_url: str, category_path: Path) -> None:
         response = self._download_html(page_url)
-        for dict_td in BeautifulSoup(response.text, "lxml").css.iselect(
+        for block in BeautifulSoup(response.text, "lxml").css.iselect(
             "div.dict_detail_block"
         ):
-            dict_td_title = check_type(dict_td.select_one("div.detail_title a"), Tag)
-            dict_td_id = check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
-            if dict_td_id not in self._exclude_list:
-                self._submit(
-                    self._download,
-                    self._sanitize(check_type(dict_td_title.string, str))
-                    + "_"
-                    + dict_td_id
-                    + ".scel",
-                    urljoin(
-                        response.url,
+            title = check_type(
+                block.select_one('div.detail_title a[href*="/dict/detail/index/"]'), Tag
+            )
+            dict_id = (
+                urlsplit(check_type(title["href"], str))
+                .path.rstrip("/")
+                .rpartition("/")[-1]
+            )
+            if dict_id in self._exclude_list:
+                continue
+            self._submit(
+                self._download,
+                f"{self._sanitize(title.get_text(strip=True))}_{dict_id}.scel",
+                urljoin(
+                    response.url,
+                    check_type(
                         check_type(
-                            check_type(
-                                dict_td.select_one("div.dict_dl_btn a"), Tag
-                            ).get("href"),
-                            str,
-                        ),
+                            block.select_one(
+                                'div.dict_dl_btn a[href*="/d/dict/download_cell.php"]'
+                            ),
+                            Tag,
+                        )["href"],
+                        str,
                     ),
-                    category_path,
-                )
+                ),
+                category_path,
+            )
 
     def _download_category(
         self, category: str, *, sub_of_category_167: bool = False
@@ -267,61 +270,80 @@ class SougouDictSpider:
         soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
             category_path = self._save_path / (
-                check_type(soup.title, Tag).get_text(strip=True).partition("_")[0]
+                self._sanitize(
+                    check_type(soup.select_one(".cate_title"), Tag)
+                    .get_text(strip=True)
+                    .removeprefix("“")
+                    .partition("”")[0]
+                )
                 + f"_{category}"
             )
             category_path.mkdir(exist_ok=True)
         else:
             category_path = self._save_path / "城市信息大全_167"
-        pages = soup.css.iselect("div#dict_page_list a")
         try:
-            page_n = int(deque(pages, maxlen=2)[-2].get_text(strip=True)) + 1
+            page_n = int(
+                deque(soup.css.iselect("div#dict_page_list a"), maxlen=2)[-2].get_text(
+                    strip=True
+                )
+            )
         except IndexError, ValueError:
-            page_n = 2
-        for page in range(1, page_n):
+            page_n = 1
+        for page in range(1, page_n + 1):
             self._submit(
                 self._download_page, f"{category_url}/default/{page}", category_path
             )
 
     def _download_category_167(self) -> None:
-        soup = BeautifulSoup(
-            self._download_html(f"{self.ORIGIN}/dict/cate/index/180").text, "lxml"
-        )
         (self._save_path / "城市信息大全_167").mkdir(exist_ok=True)
-        for category_td in soup.css.iselect("div.citylistcate"):
+        for block in BeautifulSoup(
+            self._download_html(f"{self.ORIGIN}/dict/cate/index/180").text, "lxml"
+        ).css.iselect("div.citylistcate"):
             self._submit(
                 self._download_category,
-                check_type(check_type(category_td.a, Tag).get("href"), str).rpartition(
-                    "/"
-                )[-1],
+                urlsplit(
+                    check_type(
+                        check_type(block.select_one("a.citylist"), Tag)["href"], str
+                    )
+                )
+                .path.rstrip("/")
+                .rpartition("/")[-1],
                 sub_of_category_167=True,
             )
 
     def _download_category_0(self) -> None:
         response = self._download_html(f"{self.ORIGIN}/dict/detail/index/4")
-        soup = BeautifulSoup(response.text, "lxml")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)
         self._submit(
             self._download,
-            "网络流行新词【官方推荐】_4.scel",
-            f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词【官方推荐】",
+            "网络流行新词_4.scel",
+            f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词",
             category_path,
         )
-        for dict_td in soup.css.iselect("div.rcmd_dict"):
-            dict_td_title = check_type(dict_td.select_one("div.rcmd_dict_title a"), Tag)
+        for block in BeautifulSoup(response.text, "lxml").css.iselect("div.rcmd_dict"):
+            title = check_type(
+                block.select_one('div.rcmd_dict_title a[href*="/dict/detail/index/"]'),
+                Tag,
+            )
             self._submit(
                 self._download,
-                self._sanitize(check_type(dict_td_title.string, str))
+                self._sanitize(title.get_text(strip=True))
                 + "_"
-                + check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
+                + urlsplit(check_type(title["href"], str))
+                .path.rstrip("/")
+                .rpartition("/")[-1]
                 + ".scel",
                 urljoin(
                     response.url,
                     check_type(
                         check_type(
-                            dict_td.select_one("div.rcmd_dict_dl_btn a"), Tag
-                        ).get("href"),
+                            block.select_one(
+                                "div.rcmd_dict_dl_btn "
+                                'a[href*="/d/dict/download_cell.php"]'
+                            ),
+                            Tag,
+                        )["href"],
                         str,
                     ),
                 ),
@@ -335,10 +357,17 @@ class SougouDictSpider:
             itertools.chain(
                 "0",
                 (
-                    check_type(check_type(category.a, Tag).get("href"), str)
-                    .partition("?")[0]
+                    urlsplit(
+                        check_type(
+                            check_type(
+                                block.select_one('a[href*="/dict/cate/index/"]'), Tag
+                            )["href"],
+                            str,
+                        )
+                    )
+                    .path.rstrip("/")
                     .rpartition("/")[-1]
-                    for category in BeautifulSoup(
+                    for block in BeautifulSoup(
                         self._download_html(f"{self.ORIGIN}/dict/").text, "lxml"
                     ).css.iselect("div.dict_category_list_title")
                 ),
@@ -361,11 +390,8 @@ class SougouDictSpider:
 
     def _report_stats(self) -> None:
         log.info("Successfully downloaded/skipped %d dictionaries.", self._count)
-        if not self._exceptions:
-            return
-        log.info("---- Detailed Exception Summary ----")
-        for exception in self._exceptions:
-            log.error("", exc_info=exception)
+        if self._exceptions:
+            log.error("%d download tasks failed.", len(self._exceptions))
 
     def shutdown(self) -> None:
         """Shutdown the spider."""
@@ -379,17 +405,14 @@ class SougouDictSpider:
 
     def raise_for_exceptions(self) -> None:
         """
-        Raise a DownloadError if any exceptions occurred during the download process.
+        Raise the exceptions collected from failed download tasks.
 
         Raises:
-            DownloadError: If any exceptions occurred during the download process.
+            BaseExceptionGroup: If any download tasks failed. The group is an
         """
         if self._exceptions:
-            msg = (
-                f"{len(self._exceptions)} exceptions occurred "
-                "during the download process."
-            )
-            raise DownloadError(msg)
+            msg = "Download tasks failed"
+            raise BaseExceptionGroup(msg, self._exceptions)
 
     def __enter__(self) -> Self:
         """
