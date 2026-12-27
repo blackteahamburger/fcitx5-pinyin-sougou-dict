@@ -1,4 +1,12 @@
-"""A spider for downloading Sougou dictionaries."""
+"""Download Sougou dictionaries by category.
+
+Use a context manager to wait for downloads, then check for failed tasks.
+
+Example:
+    with SougouDictSpider() as spider:
+        spider.download_dicts()
+    spider.raise_for_exceptions()
+"""
 
 import itertools
 import logging
@@ -10,7 +18,7 @@ from pathlib import Path
 from queue import Queue
 from threading import Thread
 from typing import Any, Self
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 lazy from collections.abc import Callable, Iterable
 lazy from types import TracebackType
 
@@ -24,13 +32,27 @@ log.addHandler(logging.NullHandler())
 
 
 class EmptyResponseError(requests.RequestException):
-    """Raised when a downloaded page or dictionary has an empty response body."""
+    """The server returned an empty response body."""
 
 
 class _ThreadPoolExecutor(Executor):
+    """A thread pool that lets workers submit more tasks while shutdown waits.
+
+    Attributes:
+        DEFAULT_CONCURRENT_DOWNLOADS: Default number of worker threads.
+    """
+
     DEFAULT_CONCURRENT_DOWNLOADS = min(20, (os.process_cpu_count() or 1) + 4)
 
     def __init__(self, max_workers: int | None = None) -> None:
+        """Start the worker threads.
+
+        Args:
+            max_workers: Number of threads, or None for the default.
+
+        Raises:
+            ValueError: If max_workers is less than one.
+        """
         if max_workers is None:
             max_workers = self.DEFAULT_CONCURRENT_DOWNLOADS
         if max_workers <= 0:
@@ -55,6 +77,16 @@ class _ThreadPoolExecutor(Executor):
         *,
         cancel_futures: bool = False,
     ) -> None:
+        """Signal the workers to stop.
+
+        Args:
+            wait: If True, let all tasks, including those submitted by other
+                tasks, finish before signaling the workers.
+            cancel_futures: Only False is supported.
+
+        Raises:
+            NotImplementedError: If cancel_futures is True.
+        """
         if cancel_futures:
             raise NotImplementedError
         if wait:
@@ -67,11 +99,13 @@ class _ThreadPoolExecutor(Executor):
     def submit[**P, T](
         self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
     ) -> Future[T]:
+        """Return a future for the queued call to fn."""
         future: Future[T] = Future()
         self._task_queue.put((fn, args, kwargs, future))
         return future
 
     def _executor(self) -> None:
+        """Run queued tasks until a shutdown marker arrives."""
         while True:
             task = self._task_queue.get()
             if task is None:
@@ -91,7 +125,18 @@ class _ThreadPoolExecutor(Executor):
 
 
 class SougouDictSpider:
-    """A spider for downloading Sougou dictionaries."""
+    """A concurrent downloader for Sougou dictionaries.
+
+    Attributes:
+        ORIGIN: Base URL for the Sougou dictionary site.
+        DEFAULT_SAVE_PATH: Path to the root directory for downloads.
+        DEFAULT_EXCLUDE_LIST: A frozenset of dictionary IDs to skip by default.
+        DEFAULT_CONCURRENT_DOWNLOADS: Default number of worker threads.
+        DEFAULT_MAX_RETRIES: Default number of retries after the first
+            attempt for each HTTP request.
+        DEFAULT_TIMEOUT: Default (connect, read) timeouts in seconds.
+        DEFAULT_FORCE: Whether to overwrite existing files by default.
+    """
 
     ORIGIN = "https://pinyin.sogou.com"
 
@@ -113,18 +158,25 @@ class SougouDictSpider:
         *,
         force: bool = DEFAULT_FORCE,
     ) -> None:
-        """
-        Initialize a new SougouDictSpider instance.
+        """Configure the spider and start its worker threads.
+
+        Where allowed, None selects the corresponding class default unless
+        otherwise noted.
 
         Args:
-            categories: Iterable of category indices to be downloaded.
-            save_path: Directory to save dictionaries.
-            exclude_list: Iterable of dictionary indices to exclude.
-            concurrent_downloads: Number of parallel downloads.
-            max_retries: Maximum number of retries for HTTP requests.
-            timeout: Timeout in seconds for both connection and read operations,
-                or a (connect, read) pair of timeouts.
-            force: If True, force re-download of existing files.
+            categories: Category IDs to download. None selects all listed
+                categories plus category 0 (uncategorized dictionaries).
+                An empty iterable selects none.
+            save_path: Directory under which to create category folders.
+            exclude_list: Dictionary IDs to skip in all categories. An
+                explicit iterable replaces the default exclusions.
+            concurrent_downloads: Number of worker threads. Values below
+                one raise ValueError.
+            max_retries: Maximum retries per HTTP request after the first
+                attempt. Zero disables retries.
+            timeout: A single timeout in seconds for both connection and
+                read operations, or a (connect, read) pair in seconds.
+            force: If True, download files even when they already exist.
         """
         self._categories = frozenset(categories) if categories is not None else None
         self._save_path = save_path or self.DEFAULT_SAVE_PATH
@@ -147,6 +199,7 @@ class SougouDictSpider:
         self._shutdown = False
 
     def _record_exception[T](self, future: Future[T]) -> None:
+        """Collect a failed task's exception for raise_for_exceptions()."""
         exception = future.exception()
         if exception is not None:
             with self._lock:
@@ -155,11 +208,13 @@ class SougouDictSpider:
     def _submit[**P, T](
         self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
     ) -> None:
+        """Queue a background call and record any failure on completion."""
         self._executor.submit(fn, *args, **kwargs).add_done_callback(
             self._record_exception
         )
 
     def _get_session(self) -> requests.Session:
+        """Return the current thread's session, creating it on first use."""
         session = getattr(self._thread_local, "session", None)
         if session is None:
             session = requests.Session()
@@ -169,6 +224,17 @@ class SougouDictSpider:
         return session
 
     def _download_html(self, url: str) -> requests.Response:
+        """Fetch a page or dictionary, retrying request errors and empty responses.
+
+        Args:
+            url: URL of the page or dictionary.
+
+        Returns:
+            The HTTP response with a nonempty body.
+
+        Raises:
+            tenacity.RetryError: If all attempts fail with a request error.
+        """
 
         @tenacity.retry(
             stop=tenacity.stop_after_attempt(self._max_retries + 1),
@@ -191,6 +257,7 @@ class SougouDictSpider:
             raise
 
     def _download(self, name: str, url: str, category_path: Path) -> None:
+        """Save one dictionary, counting both downloads and existing files."""
         file_path = category_path / name
         if not self._force and file_path.is_file():
             with self._lock:
@@ -210,6 +277,7 @@ class SougouDictSpider:
 
     @staticmethod
     def _sanitize(raw: str) -> str:
+        """Return a name with reserved filename characters replaced by '-'."""
         return raw.translate(
             str.maketrans({
                 "<": "-",
@@ -224,35 +292,50 @@ class SougouDictSpider:
             })
         )
 
+    def _submit_dictionaries(
+        self,
+        response: requests.Response,
+        category_path: Path,
+        *,
+        entry_selector: str,
+        title_selector: str,
+        download_selector: str,
+    ) -> None:
+        """Queue dictionaries from a page, skipping excluded IDs."""
+        for entry in BeautifulSoup(response.text, "lxml").css.iselect(entry_selector):
+            title = check_type(entry.select_one(title_selector), Tag)
+            href = check_type(title.get("href"), str)
+            dict_id = urlsplit(href).path.rstrip("/").rpartition("/")[-1]
+            if dict_id in self._exclude_list:
+                continue
+            link = check_type(entry.select_one(download_selector), Tag)
+            self._submit(
+                self._download,
+                f"{self._sanitize(title.get_text())}_{dict_id}.scel",
+                urljoin(response.url, check_type(link.get("href"), str)),
+                category_path,
+            )
+
     def _download_page(self, page_url: str, category_path: Path) -> None:
-        response = self._download_html(page_url)
-        for dict_td in BeautifulSoup(response.text, "lxml").css.iselect(
-            "div.dict_detail_block"
-        ):
-            dict_td_title = check_type(dict_td.select_one("div.detail_title a"), Tag)
-            dict_td_id = check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
-            if dict_td_id not in self._exclude_list:
-                self._submit(
-                    self._download,
-                    self._sanitize(dict_td_title.get_text())
-                    + "_"
-                    + dict_td_id
-                    + ".scel",
-                    urljoin(
-                        response.url,
-                        check_type(
-                            check_type(
-                                dict_td.select_one("div.dict_dl_btn a"), Tag
-                            ).get("href"),
-                            str,
-                        ),
-                    ),
-                    category_path,
-                )
+        """Fetch one category page and queue its dictionaries."""
+        self._submit_dictionaries(
+            self._download_html(page_url),
+            category_path,
+            entry_selector="div.dict_detail_block",
+            title_selector="div.detail_title a",
+            download_selector="div.dict_dl_btn a",
+        )
 
     def _download_category(
         self, category: str, *, sub_of_category_167: bool = False
     ) -> None:
+        """Schedule downloads for a category.
+
+        Args:
+            category: Category ID, including the special IDs 0 and 167.
+            sub_of_category_167: Save city dictionaries in the shared
+                category 167 directory.
+        """
         if category == "0":
             self._download_category_0()
             return
@@ -262,7 +345,7 @@ class SougouDictSpider:
         category_url = f"{self.ORIGIN}/dict/cate/index/{category}"
         soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
-            category_path = self._save_path / (
+            category_path = self._save_path / self._sanitize(
                 check_type(soup.title, Tag).get_text(strip=True).partition("_")[0]
                 + f"_{category}"
             )
@@ -286,6 +369,7 @@ class SougouDictSpider:
             )
 
     def _download_category_167(self) -> None:
+        """Queue all city subcategories listed on the category 180 page."""
         (self._save_path / "城市信息大全_167").mkdir(exist_ok=True)
         for category_td in BeautifulSoup(
             self._download_html(f"{self.ORIGIN}/dict/cate/index/180").text, "lxml"
@@ -299,38 +383,27 @@ class SougouDictSpider:
             )
 
     def _download_category_0(self) -> None:
+        """Queue dictionary 4 and its recommendations, filtering each by ID."""
         response = self._download_html(f"{self.ORIGIN}/dict/detail/index/4")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)
-        self._submit(
-            self._download,
-            "网络流行新词_4.scel",
-            f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词",
-            category_path,
-        )
-        for dict_td in BeautifulSoup(response.text, "lxml").css.iselect(
-            "div.rcmd_dict"
-        ):
-            dict_td_title = check_type(dict_td.select_one("div.rcmd_dict_title a"), Tag)
+        if "4" not in self._exclude_list:
             self._submit(
                 self._download,
-                self._sanitize(dict_td_title.get_text())
-                + "_"
-                + check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
-                + ".scel",
-                urljoin(
-                    response.url,
-                    check_type(
-                        check_type(
-                            dict_td.select_one("div.rcmd_dict_dl_btn a"), Tag
-                        ).get("href"),
-                        str,
-                    ),
-                ),
+                "网络流行新词_4.scel",
+                f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词",
                 category_path,
             )
+        self._submit_dictionaries(
+            response,
+            category_path,
+            entry_selector="div.rcmd_dict",
+            title_selector="div.rcmd_dict_title a",
+            download_selector="div.rcmd_dict_dl_btn a",
+        )
 
     def _download_category_list(self) -> frozenset[str]:
+        """Return the selected IDs or discover all categories and include 0."""
         if self._categories is not None:
             return self._categories
         return frozenset(
@@ -348,8 +421,14 @@ class SougouDictSpider:
         )
 
     def download_dicts(self) -> None:
-        """
-        Download dictionaries.
+        """Schedule dictionary downloads without waiting for them to finish.
+
+        Creating the output directory can raise OSError. When no category
+        list was supplied, fetching it can raise tenacity.RetryError if
+        all attempts fail.
+
+        Call shutdown() or leave the context manager to wait for downloads,
+        then call raise_for_exceptions() to check for background failures.
 
         Raises:
             RuntimeError: If the spider has been shut down.
@@ -362,12 +441,17 @@ class SougouDictSpider:
             self._submit(self._download_category, category)
 
     def _report_stats(self) -> None:
+        """Log the combined download and skip count and any task failures."""
         log.info("Successfully downloaded/skipped %d dictionaries.", self._count)
         if self._exceptions:
             log.error("%d download tasks failed.", len(self._exceptions))
 
     def shutdown(self) -> None:
-        """Shutdown the spider."""
+        """Wait for all tasks, close HTTP sessions, and log download counts.
+
+        Repeated calls have no effect. Task failures remain available to
+        raise_for_exceptions().
+        """
         if self._shutdown:
             return
         self._shutdown = True
@@ -377,23 +461,20 @@ class SougouDictSpider:
         self._report_stats()
 
     def raise_for_exceptions(self) -> None:
-        """
-        Raise the exceptions collected from failed download tasks.
+        """Raise the task failures collected so far.
+
+        This method does not wait for pending tasks or clear past failures.
 
         Raises:
-            BaseExceptionGroup: If any download tasks failed. The group is an
+            BaseExceptionGroup: If any tasks failed. The group is an
+                ExceptionGroup if all failures are instances of Exception.
         """
         if self._exceptions:
             msg = "Download tasks failed"
             raise BaseExceptionGroup(msg, self._exceptions)
 
     def __enter__(self) -> Self:
-        """
-        Enter the runtime context related to this object.
-
-        Returns:
-            Self: The SougouDictSpider instance itself.
-        """
+        """Return this spider for use in the with block."""
         return self
 
     def __exit__(
@@ -402,8 +483,7 @@ class SougouDictSpider:
         exc: BaseException | None,
         tb: TracebackType | None,
     ) -> bool:
-        """
-        Exit the runtime context and clean up resources.
+        """Shut down the spider on leaving the with block.
 
         Args:
             typ: Exception type, if any.
@@ -411,7 +491,7 @@ class SougouDictSpider:
             tb: Traceback, if any.
 
         Returns:
-            False to indicate that exceptions should not be suppressed.
+            False so exceptions from the with block propagate.
         """
         self.shutdown()
         return False

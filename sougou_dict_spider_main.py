@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI interface for Sougou dictionary spider."""
+"""Download Sougou dictionaries from the command line."""
 
 if __name__ == "__main__":
     import argparse

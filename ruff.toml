@@ -23,7 +23,6 @@ unsafe-fixes   = true
 		"indentation-with-invalid-multiple-comment",
 		"missing-copyright-notice",
 		"missing-trailing-comma",
-		"multiline-docstring-summary-on-separate-line",
 		"over-indented",
 		"over-indented-docstring-line",
 		"subprocess-popen-with-shell-equals-true",
