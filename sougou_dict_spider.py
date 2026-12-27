@@ -234,7 +234,7 @@ class SougouDictSpider:
             if dict_td_id not in self._exclude_list:
                 self._submit(
                     self._download,
-                    self._sanitize(dict_td_title.get_text(strip=True))
+                    self._sanitize(dict_td_title.get_text())
                     + "_"
                     + dict_td_id
                     + ".scel",
@@ -263,7 +263,7 @@ class SougouDictSpider:
         soup = BeautifulSoup(self._download_html(category_url).text, "lxml")
         if not sub_of_category_167:
             category_path = self._save_path / (
-                check_type(soup.title, Tag).get_text(strip=True).partition("_")[0]
+                check_type(soup.title, Tag).get_text().partition("_")[0]
                 + f"_{category}"
             )
             category_path.mkdir(exist_ok=True)
@@ -274,7 +274,7 @@ class SougouDictSpider:
                 int(
                     deque(soup.css.iselect("div#dict_page_list a"), maxlen=2)[
                         -2
-                    ].get_text(strip=True)
+                    ].get_text()
                 )
                 + 1
             )
@@ -314,7 +314,7 @@ class SougouDictSpider:
             dict_td_title = check_type(dict_td.select_one("div.rcmd_dict_title a"), Tag)
             self._submit(
                 self._download,
-                self._sanitize(dict_td_title.get_text(strip=True))
+                self._sanitize(dict_td_title.get_text())
                 + "_"
                 + check_type(dict_td_title.get("href"), str).rpartition("/")[-1]
                 + ".scel",
