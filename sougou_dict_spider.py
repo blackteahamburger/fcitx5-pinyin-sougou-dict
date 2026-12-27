@@ -17,7 +17,7 @@ from concurrent.futures import Executor, Future
 from pathlib import Path
 from queue import Queue
 from threading import Thread
-from typing import Any, Self
+from typing import Any, Self, override
 from urllib.parse import urljoin, urlsplit
 lazy from collections.abc import Callable, Iterable
 lazy from types import TracebackType
@@ -53,6 +53,7 @@ class _ThreadPoolExecutor(Executor):
         Raises:
             ValueError: If max_workers is less than one.
         """
+        super().__init__()
         if max_workers is None:
             max_workers = self.DEFAULT_CONCURRENT_DOWNLOADS
         if max_workers <= 0:
@@ -71,12 +72,8 @@ class _ThreadPoolExecutor(Executor):
         for _ in range(self._max_workers):
             Thread(target=self._executor, daemon=True).start()
 
-    def shutdown(
-        self,
-        wait: bool = True,  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
-        *,
-        cancel_futures: bool = False,
-    ) -> None:
+    @override
+    def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
         """Signal the workers to stop.
 
         Args:
@@ -96,6 +93,7 @@ class _ThreadPoolExecutor(Executor):
             if wait:
                 self._task_queue.join()
 
+    @override
     def submit[**P, T](
         self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
     ) -> Future[T]:
@@ -178,6 +176,7 @@ class SougouDictSpider:
                 read operations, or a (connect, read) pair in seconds.
             force: If True, download files even when they already exist.
         """
+        super().__init__()
         self._categories = frozenset(categories) if categories is not None else None
         self._save_path = save_path or self.DEFAULT_SAVE_PATH
         self._exclude_list = (

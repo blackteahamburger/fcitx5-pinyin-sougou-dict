@@ -16,44 +16,54 @@ if __name__ == "__main__":
         "--directory",
         "-d",
         type=Path,
-        help="The directory to save Sougou dictionaries.\n"
-        f"Default: {SougouDictSpider.DEFAULT_SAVE_PATH}",
+        help=(
+            "The directory to save Sougou dictionaries.\n"
+            f"Default: {SougouDictSpider.DEFAULT_SAVE_PATH}"
+        ),
         metavar="DIR",
     )
     parser.add_argument(
         "--categories",
         "-c",
         nargs="+",
-        help="List of category indices to be downloaded.\n"
-        "Categories are not separated to their subcategories.\n"
-        "Special category 0 is for dictionaries "
-        "that do not belong to any categories.\n"
-        "Download all categories (including 0) by default.",
+        help=(
+            "List of category indices to be downloaded.\n"
+            "Categories are not separated to their subcategories.\n"
+            "Special category 0 is for dictionaries "
+            "that do not belong to any categories.\n"
+            "Download all categories (including 0) by default."
+        ),
         metavar="CATEGORY",
     )
     parser.add_argument(
         "--exclude",
         "-e",
         nargs="+",
-        help="List of dictionary indices to exclude downloading.\n"
-        "Default (invalid dictionaries): "
-        f"{', '.join(sorted(SougouDictSpider.DEFAULT_EXCLUDE_LIST))}",
+        help=(
+            "List of dictionary indices to exclude downloading.\n"
+            "Default (invalid dictionaries): "
+            f"{', '.join(sorted(SougouDictSpider.DEFAULT_EXCLUDE_LIST))}"
+        ),
         metavar="DICTIONARY",
     )
     parser.add_argument(
         "--concurrent-downloads",
         "-j",
         type=int,
-        help="Set the number of parallel downloads.\n"
-        f"Default: {SougouDictSpider.DEFAULT_CONCURRENT_DOWNLOADS}",
+        help=(
+            "Set the number of parallel downloads.\n"
+            f"Default: {SougouDictSpider.DEFAULT_CONCURRENT_DOWNLOADS}"
+        ),
         metavar="N",
     )
     parser.add_argument(
         "--max-retries",
         "-m",
         type=int,
-        help="Set the maximum number of retries.\n"
-        f"Default: {SougouDictSpider.DEFAULT_MAX_RETRIES}",
+        help=(
+            "Set the maximum number of retries.\n"
+            f"Default: {SougouDictSpider.DEFAULT_MAX_RETRIES}"
+        ),
         metavar="N",
     )
     parser.add_argument(
@@ -61,10 +71,12 @@ if __name__ == "__main__":
         "-t",
         nargs="+",
         type=float,
-        help="Set connect and read timeouts in seconds.\n"
-        "Use one value for both or two values in that order.\n"
-        f"Default: {SougouDictSpider.DEFAULT_TIMEOUT[0]:g}s connect, "
-        f"{SougouDictSpider.DEFAULT_TIMEOUT[1]:g}s read",
+        help=(
+            "Set connect and read timeouts in seconds.\n"
+            "Use one value for both or two values in that order.\n"
+            f"Default: {SougouDictSpider.DEFAULT_TIMEOUT[0]:g}s connect, "
+            f"{SougouDictSpider.DEFAULT_TIMEOUT[1]:g}s read"
+        ),
         metavar=("CONNECT", "READ"),
     )
     parser.add_argument(
@@ -72,8 +84,10 @@ if __name__ == "__main__":
         "-f",
         action=argparse.BooleanOptionalAction,
         default=SougouDictSpider.DEFAULT_FORCE,
-        help="Force re-download of existing files.\n"
-        f"Default: {SougouDictSpider.DEFAULT_FORCE}",
+        help=(
+            "Force re-download of existing files.\n"
+            f"Default: {SougouDictSpider.DEFAULT_FORCE}"
+        ),
     )
     parser.add_argument(
         "--debug",
@@ -87,8 +101,9 @@ if __name__ == "__main__":
         "-E",
         action=argparse.BooleanOptionalAction,
         default=False,
-        help="Output only error info.\nIgnored if --debug is specified.\n"
-        "Default: False",
+        help=(
+            "Output only error info.\nIgnored if --debug is specified.\nDefault: False"
+        ),
     )
     args = parser.parse_args()
     if args.timeout is not None:
