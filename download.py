@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Download Sougou dictionaries from the command line."""
 
-if __name__ == "__main__":
-    import argparse
-    import logging
-    from pathlib import Path
+import argparse
+import logging
+from pathlib import Path
 
-    from sougou_dict_spider import SougouDictSpider
+from sougou_dict_spider import SougouDictSpider
 
+
+def main() -> None:
+    """Download Sougou dictionaries using the command-line options."""
     parser = argparse.ArgumentParser(
         description="A Sougou dictionary spider.",
         formatter_class=argparse.RawTextHelpFormatter,
@@ -132,3 +134,7 @@ if __name__ == "__main__":
     ) as dict_spider:
         dict_spider.download_dicts()
     dict_spider.raise_for_exceptions()
+
+
+if __name__ == "__main__":
+    main()

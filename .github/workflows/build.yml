@@ -25,10 +25,10 @@ jobs:
           python-version: "3.15"
 
       - name: Prepare Environment for Fetch
-        run: pip install beautifulsoup4 requests tenacity typeguard lxml
+        run: python -m pip install -r requirements.txt
 
       - name: Fetch
-        run: python sougou_dict_spider_main.py -j 20
+        run: python download.py -j 20
 
       - name: Prepare Environment for Build
         run: |
