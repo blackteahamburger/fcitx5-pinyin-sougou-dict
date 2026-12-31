@@ -9,9 +9,14 @@ Sogou, Fcitx, or Rime.
 
 ## Release files
 
-New releases provide two converted dictionaries, `sougou.dict` for Fcitx 5
-and `sougou.dict.yaml` for Rime. This notice also applies to the original
-`.scel` files distributed in `sougou_dict.tar.gz` with earlier releases.
+[Releases](https://github.com/blackteahamburger/fcitx5-pinyin-sougou-dict/releases)
+provide two converted dictionaries.
+
+- `sougou.dict` for Fcitx 5 Pinyin
+- `sougou.dict.yaml` for Rime
+
+The original `.scel` files are used during the build and are no longer
+included in releases.
 
 ## Rights and permissions
 
