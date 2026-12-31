@@ -40,9 +40,15 @@ cargo install --git https://github.com/studyzy/imewlconverter.git \
 ```
 
 Place your own `.scel` files in `sougou_dict/<category>/`, one subdirectory
-per category. Alternatively, to download dictionaries with Python 3.15 or
-later, review the [terms of use](DISCLAIMER.md#rights-and-permissions) first,
-then run the following commands.
+per category.
+
+> [!WARNING]
+> Do not use `download.py` unless you have reviewed the
+> [terms of use](DISCLAIMER.md#rights-and-permissions) and obtained
+> any permissions required for automated downloads.
+
+Alternatively, to download dictionaries with Python 3.15 or later,
+run the following commands.
 
 ```sh
 python -m pip install -r requirements.txt
