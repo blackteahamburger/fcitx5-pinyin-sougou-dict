@@ -33,4 +33,4 @@ jobs:
           tag: ${{ steps.date.outputs.date }}
           body: |
             **THE UNLICENSE APPLIES TO THE CODE ONLY.** The dictionaries contain third-party data.
-            See the [dictionary rights notice](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/DISCLAIMER.md) before redistributing them.
+            See the [dictionary rights notice](${{ github.server_url }}/${{ github.repository }}/blob/main/DISCLAIMER.md) before redistributing them.
