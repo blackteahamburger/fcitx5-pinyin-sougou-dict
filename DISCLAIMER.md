@@ -7,17 +7,6 @@ from [Sogou's Cell Dictionary service (搜狗细胞词库)](https://pinyin.sogou
 for Fcitx 5 and Rime. The project has no affiliation with or endorsement from
 Sogou, Fcitx, or Rime.
 
-## Release files
-
-[Releases](https://github.com/blackteahamburger/fcitx5-pinyin-sougou-dict/releases)
-provide two converted dictionaries.
-
-- `sougou.dict` for Fcitx 5 Pinyin
-- `sougou.dict.yaml` for Rime
-
-The original `.scel` files are used during the build and are no longer
-included in releases.
-
 ## Rights and permissions
 
 Rights in individual dictionaries, including any protected selection or
