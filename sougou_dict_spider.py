@@ -125,11 +125,13 @@ class _ThreadPoolExecutor(Executor):
 class SougouDictSpider:
     """A concurrent downloader for Sougou dictionaries.
 
+    HTML requests use a separate pool of five worker threads.
+
     Attributes:
         ORIGIN: Base URL for the Sougou dictionary site.
         DEFAULT_SAVE_PATH: Path to the root directory for downloads.
         DEFAULT_EXCLUDE_LIST: A frozenset of dictionary IDs to skip by default.
-        DEFAULT_CONCURRENT_DOWNLOADS: Default number of worker threads.
+        DEFAULT_CONCURRENT_DOWNLOADS: Default number of dictionary download threads.
         DEFAULT_MAX_RETRIES: Default number of retries after the first
             attempt for each HTTP request.
         DEFAULT_TIMEOUT: Default (connect, read) timeouts in seconds.
@@ -141,7 +143,7 @@ class SougouDictSpider:
     DEFAULT_SAVE_PATH = Path("sougou_dict")
     DEFAULT_EXCLUDE_LIST = frozenset(("2775", "15946", "176476"))
     DEFAULT_CONCURRENT_DOWNLOADS = _ThreadPoolExecutor.DEFAULT_CONCURRENT_DOWNLOADS
-    DEFAULT_MAX_RETRIES = 6
+    DEFAULT_MAX_RETRIES = 7
     DEFAULT_TIMEOUT = (10.0, 60.0)
     DEFAULT_FORCE = False
 
@@ -168,8 +170,8 @@ class SougouDictSpider:
             save_path: Directory under which to create category folders.
             exclude_list: Dictionary IDs to skip in all categories. An
                 explicit iterable replaces the default exclusions.
-            concurrent_downloads: Number of worker threads. Values below
-                one raise ValueError.
+            concurrent_downloads: Number of dictionary download threads.
+                Values below one raise ValueError.
             max_retries: Maximum retries per HTTP request after the first
                 attempt. Zero disables retries.
             timeout: A single timeout in seconds for both connection and
@@ -192,7 +194,8 @@ class SougouDictSpider:
         self._count = 0
         self._thread_local = threading.local()
         self._sessions: list[requests.Session] = []
-        self._executor = _ThreadPoolExecutor(concurrent_downloads)
+        self._download_executor = _ThreadPoolExecutor(concurrent_downloads)
+        self._html_executor = _ThreadPoolExecutor(max_workers=5)
         self._lock = threading.Lock()
         self._exceptions: list[BaseException] = []
         self._shutdown = False
@@ -205,12 +208,15 @@ class SougouDictSpider:
                 self._exceptions.append(exception)
 
     def _submit[**P, T](
-        self, fn: Callable[P, T], /, *args: P.args, **kwargs: P.kwargs
+        self,
+        executor: Executor,
+        fn: Callable[P, T],
+        /,
+        *args: P.args,
+        **kwargs: P.kwargs,
     ) -> None:
         """Queue a background call and record any failure on completion."""
-        self._executor.submit(fn, *args, **kwargs).add_done_callback(
-            self._record_exception
-        )
+        executor.submit(fn, *args, **kwargs).add_done_callback(self._record_exception)
 
     def _get_session(self) -> requests.Session:
         """Return the current thread's session, creating it on first use."""
@@ -303,15 +309,26 @@ class SougouDictSpider:
         """Queue dictionaries from a page, skipping excluded IDs."""
         for entry in BeautifulSoup(response.text, "lxml").css.iselect(entry_selector):
             title = check_type(entry.select_one(title_selector), Tag)
-            href = check_type(title.get("href"), str)
-            dict_id = urlsplit(href).path.rstrip("/").rpartition("/")[-1]
+            dict_id = (
+                urlsplit(check_type(title.get("href"), str))
+                .path.rstrip("/")
+                .rpartition("/")[-1]
+            )
             if dict_id in self._exclude_list:
                 continue
-            link = check_type(entry.select_one(download_selector), Tag)
             self._submit(
+                self._download_executor,
                 self._download,
                 f"{self._sanitize(title.get_text())}_{dict_id}.scel",
-                urljoin(response.url, check_type(link.get("href"), str)),
+                urljoin(
+                    response.url,
+                    check_type(
+                        check_type(entry.select_one(download_selector), Tag).get(
+                            "href"
+                        ),
+                        str,
+                    ),
+                ),
                 category_path,
             )
 
@@ -364,7 +381,10 @@ class SougouDictSpider:
             page_n = 2
         for page in range(1, page_n):
             self._submit(
-                self._download_page, f"{category_url}/default/{page}", category_path
+                self._html_executor,
+                self._download_page,
+                f"{category_url}/default/{page}",
+                category_path,
             )
 
     def _download_category_167(self) -> None:
@@ -374,6 +394,7 @@ class SougouDictSpider:
             self._download_html(f"{self.ORIGIN}/dict/cate/index/180").text, "lxml"
         ).css.iselect("div.citylistcate"):
             self._submit(
+                self._html_executor,
                 self._download_category,
                 check_type(check_type(category_td.a, Tag).get("href"), str).rpartition(
                     "/"
@@ -388,6 +409,7 @@ class SougouDictSpider:
         category_path.mkdir(exist_ok=True)
         if "4" not in self._exclude_list:
             self._submit(
+                self._download_executor,
                 self._download,
                 "网络流行新词_4.scel",
                 f"{self.ORIGIN}/d/dict/download_cell.php?id=4&name=网络流行新词",
@@ -413,7 +435,11 @@ class SougouDictSpider:
                     .partition("?")[0]
                     .rpartition("/")[-1]
                     for category in BeautifulSoup(
-                        self._download_html(f"{self.ORIGIN}/dict/").text, "lxml"
+                        self._html_executor
+                        .submit(self._download_html, f"{self.ORIGIN}/dict/")
+                        .result()
+                        .text,
+                        "lxml",
                     ).css.iselect("div.dict_category_list_title")
                 ),
             )
@@ -437,7 +463,7 @@ class SougouDictSpider:
             raise RuntimeError(msg)
         self._save_path.mkdir(parents=True, exist_ok=True)
         for category in self._download_category_list():
-            self._submit(self._download_category, category)
+            self._submit(self._html_executor, self._download_category, category)
 
     def _report_stats(self) -> None:
         """Log the combined download and skip count and any task failures."""
@@ -454,7 +480,9 @@ class SougouDictSpider:
         if self._shutdown:
             return
         self._shutdown = True
-        self._executor.shutdown(wait=True)
+        # HTML tasks can still queue dictionary downloads while shutting down.
+        self._html_executor.shutdown(wait=True)
+        self._download_executor.shutdown(wait=True)
         for s in self._sessions:
             s.close()
         self._report_stats()

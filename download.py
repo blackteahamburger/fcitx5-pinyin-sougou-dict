@@ -53,7 +53,7 @@ def main() -> None:
         "-j",
         type=int,
         help=(
-            "Set the number of parallel downloads.\n"
+            "Set the number of parallel dictionary downloads.\n"
             f"Default: {SougouDictSpider.DEFAULT_CONCURRENT_DOWNLOADS}"
         ),
         metavar="N",
