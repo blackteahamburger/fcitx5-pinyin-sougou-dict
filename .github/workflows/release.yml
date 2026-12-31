@@ -28,6 +28,7 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
           artifacts: "sougou.dict,sougou.dict.yaml"
           artifactErrorsFailBuild: true
+          immutableCreate: true
           commit: ${{ github.sha }}
           tag: ${{ steps.date.outputs.date }}
           body: |
