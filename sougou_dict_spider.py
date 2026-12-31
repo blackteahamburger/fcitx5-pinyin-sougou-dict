@@ -87,6 +87,7 @@ class _ThreadPoolExecutor(Executor):
         if cancel_futures:
             raise NotImplementedError
         if wait:
+            # A worker that took the last item can still enqueue more tasks.
             self._task_queue.join()
         for _ in range(self._max_workers):
             self._task_queue.put(None)
@@ -194,6 +195,7 @@ class SougouDictSpider:
         self._count = 0
         self._thread_local = threading.local()
         self._sessions: list[requests.Session] = []
+        # Separate pools keep dictionary downloads running during HTML retry delays.
         self._download_executor = _ThreadPoolExecutor(concurrent_downloads)
         self._html_executor = _ThreadPoolExecutor(max_workers=5)
         self._lock = threading.Lock()
@@ -223,6 +225,7 @@ class SougouDictSpider:
         session = getattr(self._thread_local, "session", None)
         if session is None:
             session = requests.Session()
+            # Track each session so shutdown() can close it after its worker exits.
             with self._lock:
                 self._sessions.append(session)
             self._thread_local.session = session
@@ -244,6 +247,7 @@ class SougouDictSpider:
         @tenacity.retry(
             stop=tenacity.stop_after_attempt(self._max_retries + 1),
             wait=tenacity.wait_exponential_jitter(max=60, jitter=1),
+            # Sogou sometimes returns a temporary 404 for a valid category page.
             retry=tenacity.retry_if_exception_type(requests.RequestException),
             before_sleep=tenacity.before_sleep_log(log, logging.WARNING),
         )
@@ -369,6 +373,7 @@ class SougouDictSpider:
         else:
             category_path = self._save_path / "城市信息大全_167"
         try:
+            # Treat the penultimate link as the last numbered page.
             page_n = (
                 int(
                     deque(soup.css.iselect("div#dict_page_list a"), maxlen=2)[
@@ -378,6 +383,7 @@ class SougouDictSpider:
                 + 1
             )
         except IndexError, ValueError:
+            # Fetch page 1 even if pagination is missing or malformed.
             page_n = 2
         for page in range(1, page_n):
             self._submit(
@@ -404,6 +410,7 @@ class SougouDictSpider:
 
     def _download_category_0(self) -> None:
         """Queue dictionary 4 and its recommendations, filtering each by ID."""
+        # We still need the recommendations on this page when ID 4 is excluded.
         response = self._download_html(f"{self.ORIGIN}/dict/detail/index/4")
         category_path = self._save_path / "未分类_0"
         category_path.mkdir(exist_ok=True)

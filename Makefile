@@ -14,6 +14,8 @@ build_fcitx: sougou.dict
 .PHONY: build_rime
 build_rime: sougou.dict.yaml
 
+# The shell expands the .scel glob, so Make cannot track individual input files.
+# Run make clean after changing the dictionaries or updating the converter.
 sougou.dict: Makefile
 	test -d sougou_dict || { echo The sougou_dict folder does not exist!; exit 1; }
 	$(CONVERT) -o libimebin -O "$@" sougou_dict/*/*.scel
