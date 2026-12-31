@@ -43,9 +43,10 @@ Place your own `.scel` files in `sougou_dict/<category>/`, one subdirectory
 per category.
 
 > [!WARNING]
-> Do not use `download.py` unless you have reviewed the
-> [terms of use](DISCLAIMER.md#rights-and-permissions) and obtained
-> any permissions required for automated downloads.
+> Automated downloads may be subject to restrictions under the
+> [applicable terms of use](DISCLAIMER.md#rights-and-permissions).
+> Review these terms and obtain any required permissions before
+> using `download.py`.
 
 Alternatively, to download dictionaries with Python 3.15 or later,
 run the following commands.

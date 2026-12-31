@@ -3,9 +3,16 @@ name: Build dictionary
 on:
   push:
     branches: ["main"]
+    paths-ignore: ["**.md", "**.markdown"]
   pull_request:
     branches: ["main"]
+    paths-ignore: ["**.md", "**.markdown"]
   workflow_call:
+    inputs:
+      full_build:
+        description: Download and build the full dictionaries for release
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -17,6 +24,7 @@ jobs:
           persist-credentials: false
 
       - uses: actions/setup-python@v7
+        if: inputs.full_build
         with:
           python-version: "3.15"
 
@@ -26,10 +34,21 @@ jobs:
             --branch master --locked --bin imewlconverter imewl-app
 
       - name: Install downloader dependencies
+        if: inputs.full_build
         run: python -m pip install -r requirements.txt
 
       - name: Download dictionaries
+        if: inputs.full_build
         run: python download.py -j 20
+
+      - name: Generate test dictionaries
+        if: ${{ !inputs.full_build }}
+        run: |
+          mkdir -p sougou_dict/ci
+          for src in tests/fixtures/*.tsv; do
+            name=$(basename "$src" .tsv)
+            imewlconverter -i rime -o scel -O "sougou_dict/ci/$name.scel" "$src"
+          done
 
       - name: Build dictionaries
         run: |
@@ -39,7 +58,22 @@ jobs:
           test -s sougou.dict
           test -s sougou.dict.yaml
 
+      - name: Verify test dictionaries
+        if: ${{ !inputs.full_build }}
+        shell: bash
+        run: |
+          export LC_ALL=C
+          # Compare word and pronunciation pairs, ignoring format-specific weights.
+          sort -u tests/fixtures/*.tsv > "$RUNNER_TEMP/expected.tsv"
+          sed '1,/^\.\.\.$/d' sougou.dict.yaml > "$RUNNER_TEMP/rime.tsv"
+          sort -s -c -k1,1 "$RUNNER_TEMP/rime.tsv"
+          imewlconverter -i libimebin -o rime -O "$RUNNER_TEMP/fcitx.tsv" sougou.dict
+          for output in "$RUNNER_TEMP/rime.tsv" "$RUNNER_TEMP/fcitx.tsv"; do
+            cut -f1,2 "$output" | sort | diff -u "$RUNNER_TEMP/expected.tsv" -
+          done
+
       - name: Upload converted dictionaries
+        if: inputs.full_build
         uses: actions/upload-artifact@v7
         with:
           name: dictionaries
