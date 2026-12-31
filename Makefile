@@ -1,3 +1,7 @@
+.DELETE_ON_ERROR:
+
+CONVERT = imewlconverter -i scel --dedup=word-code --sort word:asc
+
 .PHONY: all
 all: build
 
@@ -10,16 +14,15 @@ build_fcitx: sougou.dict
 .PHONY: build_rime
 build_rime: sougou.dict.yaml
 
-sougou.source.fcitx:
+sougou.dict: Makefile
 	test -d sougou_dict || { echo The sougou_dict folder does not exist!; exit 1; }
-	ImeWlConverterCmd -i scel -o libimetxt -O sougou.source.fcitx sougou_dict/*/*.scel
+	$(CONVERT) -o libimebin -O "$@" sougou_dict/*/*.scel
+	test -s "$@"
 
-sougou.source.rime:
+sougou.source.rime: Makefile
 	test -d sougou_dict || { echo The sougou_dict folder does not exist!; exit 1; }
-	ImeWlConverterCmd -i scel -o rime -O sougou.source.rime sougou_dict/*/*.scel
-
-sougou.dict: sougou.source.fcitx
-	libime_pinyindict sougou.source.fcitx sougou.dict
+	$(CONVERT) -o rime -O "$@" sougou_dict/*/*.scel
+	test -s "$@"
 
 sougou.dict.yaml: sougou.source.rime
 	printf -- '---\nname: sougou\nversion: "0.1"\nsort: by_weight\n...\n' > sougou.dict.yaml
