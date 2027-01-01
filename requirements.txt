@@ -1,5 +1,5 @@
-beautifulsoup4
+beautifulsoup4>=4.13.1
 lxml
 requests
-tenacity
-typeguard
+tenacity>=8.2.2
+typeguard>=4.6.0
