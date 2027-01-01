@@ -23,9 +23,9 @@ lazy from collections.abc import Callable, Iterable
 lazy from types import TracebackType
 
 import requests
-import tenacity
-from bs4 import BeautifulSoup, Tag
-from typeguard import check_type
+lazy import tenacity
+lazy from bs4 import BeautifulSoup, Tag
+lazy from typeguard import check_type
 
 log = logging.getLogger(__name__)
 log.addHandler(logging.NullHandler())
@@ -126,7 +126,8 @@ class _ThreadPoolExecutor(Executor):
 class SougouDictSpider:
     """A concurrent downloader for Sougou dictionaries.
 
-    HTML requests use a separate pool of five worker threads.
+    Five workers fetch HTML pages independently of the configured number
+    of dictionary download threads.
 
     Attributes:
         ORIGIN: Base URL for the Sougou dictionary site.
@@ -171,8 +172,8 @@ class SougouDictSpider:
             save_path: Directory under which to create category folders.
             exclude_list: Dictionary IDs to skip in all categories. An
                 explicit iterable replaces the default exclusions.
-            concurrent_downloads: Number of dictionary download threads.
-                Values below one raise ValueError.
+            concurrent_downloads: Number of dictionary download threads. None
+                uses the worker pool's default. Values below one raise ValueError.
             max_retries: Maximum retries per HTTP request after the first
                 attempt. Zero disables retries.
             timeout: A single timeout in seconds for both connection and
@@ -455,9 +456,9 @@ class SougouDictSpider:
     def download_dicts(self) -> None:
         """Schedule dictionary downloads without waiting for them to finish.
 
-        Creating the output directory can raise OSError. When no category
-        list was supplied, fetching it can raise tenacity.RetryError if
-        all attempts fail.
+        Creating the output directory can raise OSError. When the categories
+        argument is None, this call first waits for the list of categories.
+        If all attempts to fetch that list fail, it raises tenacity.RetryError.
 
         Call shutdown() or leave the context manager to wait for downloads,
         then call raise_for_exceptions() to check for background failures.

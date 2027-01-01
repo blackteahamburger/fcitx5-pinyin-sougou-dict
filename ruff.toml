@@ -25,9 +25,6 @@ unsafe-fixes   = true
 		"missing-trailing-comma",
 		"over-indented",
 		"over-indented-docstring-line",
-		"subprocess-popen-with-shell-equals-true",
-		"subprocess-without-shell-equals-true",
-		"suspicious-subprocess-import",
 		"tab-indentation",
 		"too-many-parameters",
 		"too-many-positional-parameters",
@@ -40,8 +37,20 @@ unsafe-fixes   = true
 	typing-extensions = false
 	unfixable = ["print"]
 
+	[lint.flake8-bandit]
+		check-typed-exception = true
+
+	[lint.flake8-builtins]
+		strict-checking = true
+
+	[lint.flake8-type-checking]
+		strict = true
+
 	[lint.isort]
 		split-on-trailing-comma = false
+
+	[lint.pycodestyle]
+		max-doc-length = 88
 
 	[lint.pydocstyle]
 		convention = "google"

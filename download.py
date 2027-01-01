@@ -9,7 +9,7 @@ from sougou_dict_spider import SougouDictSpider
 
 
 def main() -> None:
-    """Download Sougou dictionaries using the command-line options."""
+    """Download dictionaries and raise an exception group if any worker failed."""
     parser = argparse.ArgumentParser(
         description="A Sougou dictionary spider.",
         formatter_class=argparse.RawTextHelpFormatter,
