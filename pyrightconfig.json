@@ -1,0 +1,11 @@
+{
+    "typeCheckingMode": "strict",
+    "reportCallInDefaultInitializer": "warning",
+    "reportImplicitOverride": "error",
+    "reportImplicitStringConcatenation": "warning",
+    "reportImportCycles": "warning",
+    "reportMissingSuperCall": "warning",
+    "reportUninitializedInstanceVariable": "warning",
+    "reportUnnecessaryTypeIgnoreComment": "error",
+    "reportUnreachable": "warning"
+}

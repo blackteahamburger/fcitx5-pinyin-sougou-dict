@@ -1,4 +1,4 @@
-name: Check with ruff
+name: Python checks
 
 on:
   push:
@@ -14,3 +14,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/ruff-action@v4.1.0
       - run: ruff format --check
+
+  pyright:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+      - run: python -m pip install -r requirements.txt "pyright>=1.1.414"
+      - run: pyright
